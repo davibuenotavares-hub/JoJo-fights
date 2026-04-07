@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>JoJo Arcade - Final Build</title>
+    <style>
+        :root { --jojo-gold: #f1c40f; }
+        body { margin: 0; background: #000; color: white; font-family: sans-serif; overflow: hidden; touch-action: none; }
+        canvas { display: none; background: #111; border-bottom: 5px solid var(--jojo-gold); width: 100vw; height: 60vh; }
+        
+        /* Menu e UI */
+        #menu { display: flex; flex-direction: column; align-items: center; padding: 20px; height: 100vh; overflow-y: auto; }
+        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; max-width: 500px; }
+        .card { border: 2px solid #555; padding: 8px; text-align: center; cursor: pointer; background: #222; font-size: 11px; }
+        .selected { border-color: var(--jojo-gold); background: #443300; }
+        #start-game { padding: 15px 40px; background: var(--jojo-gold); border: none; margin-top: 20px; font-weight: bold; display: none; }
+
+        #ui { display: none; padding: 10px; position: absolute; top: 0; width: 100%; box-sizing: border-box; }
+        .bar-bg { width: 140px; height: 12px; border: 2px solid #fff; background: #333; margin-top: 4px; }
+        .hp-fill { height: 100%; background: #e74c3c; width: 100%; transition: 0.3s; }
+        .energy-fill { height: 100%; background: #3498db; width: 0%; transition: 0.2s; }
+
+        /* Controles */
+        #controls { display: none; position: absolute; bottom: 15px; width: 100%; justify-content: space-around; padding: 0 10px; box-sizing: border-box; }
+        .btn { width: 60px; height: 60px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: bold; border: 2px solid #fff; }
+    </style>
+</head>
+<body>
+
+<div id="menu">
+    <h2 style="color: var(--jojo-gold);">JOJO BATTLE</h2>
+    <p>Seu Personagem:</p>
+    <div id="player-grid" class="grid"></div>
+    <p>Inimigo:</p>
+    <div id="enemy-grid" class="grid"></div>
+    <button id="start-game" onclick="startGame()">LUTAR</button>
+</div>
+
+<div id="ui">
+    <div style="display: flex; justify-content: space-between;">
+        <div>
+            <div id="p1-n">P1</div>
+            <div class="bar-bg"><div id="p1-hp" class="hp-fill"></div></div>
+            <div class="bar-bg"><div id="p1-en" class="energy-fill"></div></div>
+        </div>
+        <div style="text-align: right;">
+            <div id="p2-n">IA</div>
+            <div class="bar-bg"><div id="p2-hp" class="hp-fill"></div></div>
+            <div class="bar-bg"><div id="p2-en" class="energy-fill"></div></div>
+        </div>
+    </div>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<div id="controls">
+    <div class="btn" style="background: #555;" id="btn-l">ESQ</div>
+    <div class="btn" style="background: #555;" id="btn-r">DIR</div>
+    <div class="btn" style="background: #8e44ad;" id="btn-s">STAND</div>
+    <div class="btn" style="background: #c0392b;" id="btn-a">SOCO</div>
+    <div class="btn" style="background: #2980b9;" id="btn-u">ULTRA</div>
+</div>
+
+<script>
+const CHARS = [
+    { id: 'JOTARO', name: 'Jotaro', color: '#1a1a1a', sColor: '#a29bfe' },
+    { id: 'AVDOL', name: 'Avdol', color: '#e67e22', sColor: '#d35400' },
+    { id: 'POLNAREFF', name: 'Polnareff', color: '#bdc3c7', sColor: '#7f8c8d' },
+    { id: 'JOSUKE4', name: 'Josuke 4', color: '#9b59b6', sColor: '#ff79c6' },
+    { id: 'OKUYASU', name: 'Okuyasu', color: '#34495e', sColor: '#1abc9c' },
+    { id: 'KIRA', name: 'Kira', color: '#ecf0f1', sColor: '#f1948a' },
+    { id: 'GIORNO', name: 'Giorno', color: '#f1c40f', sColor: '#f9e79f' },
+    { id: 'BUCCIARATI', name: 'Bucciarati', color: '#ffffff', sColor: '#2e86de' },
+    { id: 'DIAVOLO', name: 'Diavolo', color: '#c0392b', sColor: '#ff4757' },
+    { id: 'JOLYNE', name: 'Jolyne', color: '#2ecc7 green', sColor: '#273c75' },
+    { id: 'WEATHER', name: 'Weather', color: '#dff9fb', sColor: '#7ed6df' },
+    { id: 'PUCCI', name: 'Pucci', color: '#2c3e50', sColor: '#95afc0' },
+    { id: 'JOHNNY', name: 'Johnny', color: '#74b9ff', sColor: '#ff7675' },
+    { id: 'DIEGO', name: 'Diego', color: '#27ae60', sColor: '#f1c40f' },
+    { id: 'GAPPY', name: 'Josuke 8', color: '#ffffff', sColor: '#00cec9' },
+    { id: 'RANDOM', name: 'ALEATÓRIO', color: '#555', sColor: '#fff' }
+];
+
+let playerChar, enemyChar;
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+function buildMenus() {
+    const pGrid = document.getElementById('player-grid');
+    const eGrid = document.getElementById('enemy-grid');
+    CHARS.forEach(c => {
+        const card = document.createElement('div');
+        card.className = 'card'; card.innerText = c.name;
+        card.onclick = () => {
+            pGrid.querySelectorAll('.card').forEach(x => x.classList.remove('selected'));
+            card.classList.add('selected'); playerChar = c;
+            checkReady();
+        };
+        pGrid.appendChild(card);
+
+        const cardE = document.createElement('div');
+        cardE.className = 'card'; cardE.innerText = c.name;
+        cardE.onclick = () => {
+            eGrid.querySelectorAll('.card').forEach(x => x.classList.remove('selected'));
+            cardE.classList.add('selected'); enemyChar = c;
+            checkReady();
+        };
+        eGrid.appendChild(cardE);
+    });
+}
+
+function checkReady() { if(playerChar && enemyChar) document.getElementById('start-game').style.display = 'block'; }
+
+const p1 = { x: 50, hp: 100, en: 0, s: false, cdA: 0, cdU: 0 };
+const p2 = { x: 250, hp: 100, en: 0, s: false, cdA: 0, cdU: 0 };
+
+function startGame() {
+    if(enemyChar.id === 'RANDOM') enemyChar = CHARS[Math.floor(Math.random() * (CHARS.length-1))];
+    document.getElementById('menu').style.display = 'none';
+    canvas.style.display = 'block';
+    document.getElementById('ui').style.display = 'block';
+    document.getElementById('controls').style.display = 'flex';
+    document.getElementById('p1-n').innerText = playerChar.name;
+    document.getElementById('p2-n').innerText = enemyChar.name;
+    resize(); loop();
+}
+
+function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight * 0.6; p2.x = canvas.width - 100; }
+
+function doAttack(u, target) {
+    if(u.cdA > 0) return;
+    u.cdA = 5;
+    const dist = Math.abs(u.x - target.x);
+    if(dist < 80) {
+        if(u.s) { // COM STAND (ORA ORA)
+            target.hp -= 12; u.en = Math.min(100, u.en + 15);
+        } else { // SEM STAND (SOCO NORMAL)
+            target.hp -= 4; u.en = Math.min(100, u.en + 5);
+        }
+    }
+    setTimeout(() => u.cdA = 0, 5000);
+}
+
+function doUltra(u, target) {
+    if(u.en < 80 || u.cdU > 0) return;
+    u.en -= 80; u.cdU = 10;
+    target.hp -= 30;
+    setTimeout(() => u.cdU = 0, 10000);
+}
+
+function updateIA() {
+    const d = Math.abs(p1.x - p2.x);
+    if(d > 60) p2.x += (p1.x > p2.x ? 2 : -2);
+    else { p2.s = true; doAttack(p2, p1); }
+    if(p2.en >= 80) doUltra(p2, p1);
+}
+
+function loop() {
+    updateIA();
+    document.getElementById('p1-hp').style.width = p1.hp + '%';
+    document.getElementById('p1-en').style.width = p1.en + '%';
+    document.getElementById('p2-hp').style.width = p2.hp + '%';
+    document.getElementById('p2-en').style.width = p2.en + '%';
+
+    ctx.clearRect(0,0, canvas.width, canvas.height);
+    
+    // Draw P1
+    ctx.fillStyle = playerChar.color; ctx.fillRect(p1.x, canvas.height-110, 40, 80);
+    if(p1.s) { ctx.fillStyle = playerChar.sColor; ctx.globalAlpha = 0.4; ctx.fillRect(p1.x+20, canvas.height-120, 50, 90); ctx.globalAlpha = 1; }
+
+    // Draw P2
+    ctx.fillStyle = enemyChar.color; ctx.fillRect(p2.x, canvas.height-110, 40, 80);
+    if(p2.s) { ctx.fillStyle = enemyChar.sColor; ctx.globalAlpha = 0.4; ctx.fillRect(p2.x-30, canvas.height-120, 50, 90); ctx.globalAlpha = 1; }
+
+    if(p1.hp > 0 && p2.hp > 0) requestAnimationFrame(loop);
+    else alert(p1.hp <= 0 ? "DERROTA!" : "VITÓRIA!");
+}
+
+// Mobile Buttons
+document.getElementById('btn-l').ontouchstart = () => p1.x -= 15;
+document.getElementById('btn-r').ontouchstart = () => p1.x += 15;
+document.getElementById('btn-s').ontouchstart = () => p1.s = !p1.s;
+document.getElementById('btn-a').ontouchstart = () => doAttack(p1, p2);
+document.getElementById('btn-u').ontouchstart = () => doUltra(p1, p2);
+
+// PC Keys
+window.onkeydown = (e) => {
+    if(e.key === 'ArrowLeft') p1.x -= 15;
+    if(e.key === 'ArrowRight') p1.x += 15;
+    if(e.key === 's') p1.s = !p1.s;
+    if(e.key === 'z') doAttack(p1, p2);
+    if(e.key === 'x') doUltra(p1, p2);
+};
+
+buildMenus();
+</script>
+</body>
+</html>
